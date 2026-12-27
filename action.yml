@@ -23,6 +23,14 @@ inputs:
     description: Optional Tahr reserved scanner IP id.
     required: false
     default: ''
+  testing-instruction-id:
+    description: Optional testing instruction ID from the Tahr application, or none to use no saved testing instructions. Leave empty to use the application's default.
+    required: false
+    default: ''
+  context:
+    description: Optional context, up to 4000 characters, appended to the testing instructions used for this assessment.
+    required: false
+    default: ''
 
 outputs:
   assessment-id:
@@ -46,4 +54,6 @@ runs:
         TAHR_TRIGGER_TOKEN: ${{ inputs.trigger-token }}
         TAHR_ASSESSMENT_TYPE: ${{ inputs.assessment-type }}
         TAHR_RESERVED_IP_ID: ${{ inputs.reserved-ip-id }}
+        TAHR_TESTING_INSTRUCTION_ID: ${{ inputs.testing-instruction-id }}
+        TAHR_CONTEXT: ${{ inputs.context }}
       run: bash "${{ github.action_path }}/scripts/tahr-trigger.sh"

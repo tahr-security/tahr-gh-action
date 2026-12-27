@@ -89,6 +89,89 @@ run_reserved_ip_success() {
   grep -q '{"assessmentType":"full-no-authz","reservedIpId":"reserved_123"}' "$TMP_DIR/body.json"
 }
 
+run_context_success() {
+  local output_file="$TMP_DIR/github-output-context"
+  : > "$output_file"
+  PATH="$TMP_DIR/bin:$PATH" \
+  MOCK_CAPTURE="$TMP_DIR" \
+  GITHUB_OUTPUT="$output_file" \
+  TAHR_API_URL="https://run.app.tahr.one" \
+  TAHR_APPLICATION_ID="app_123" \
+  TAHR_TRIGGER_TOKEN="secret-token" \
+  TAHR_ASSESSMENT_TYPE="full" \
+  TAHR_RESERVED_IP_ID="" \
+  TAHR_CONTEXT=$'  Release "v1.2" changed /checkout.\nFocus on $PRICE and it\'s coupons.  ' \
+  bash "$SCRIPT" >/tmp/tahr-action-context.log
+
+  # shellcheck disable=SC2016 # $PRICE is literal context text, not a shell expansion.
+  node -e '
+const body = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+const expected = {
+  assessmentType: "full",
+  context: "Release \"v1.2\" changed /checkout.\nFocus on $PRICE and it'"'"'s coupons.",
+};
+if (JSON.stringify(body) !== JSON.stringify(expected)) {
+  console.error("unexpected body: " + JSON.stringify(body));
+  process.exit(1);
+}
+' "$TMP_DIR/body.json"
+}
+
+run_blank_context_omitted() {
+  local output_file="$TMP_DIR/github-output-blank-context"
+  : > "$output_file"
+  PATH="$TMP_DIR/bin:$PATH" \
+  MOCK_CAPTURE="$TMP_DIR" \
+  GITHUB_OUTPUT="$output_file" \
+  TAHR_API_URL="https://run.app.tahr.one" \
+  TAHR_APPLICATION_ID="app_123" \
+  TAHR_TRIGGER_TOKEN="secret-token" \
+  TAHR_ASSESSMENT_TYPE="full" \
+  TAHR_RESERVED_IP_ID="" \
+  TAHR_CONTEXT=$'  \n ' \
+  bash "$SCRIPT" >/tmp/tahr-action-blank-context.log
+
+  grep -qx '{"assessmentType":"full"}' "$TMP_DIR/body.json"
+}
+
+run_testing_instruction_success() {
+  local output_file="$TMP_DIR/github-output-testing-instruction"
+  : > "$output_file"
+  PATH="$TMP_DIR/bin:$PATH" \
+  MOCK_CAPTURE="$TMP_DIR" \
+  GITHUB_OUTPUT="$output_file" \
+  TAHR_API_URL="https://run.app.tahr.one" \
+  TAHR_APPLICATION_ID="app_123" \
+  TAHR_TRIGGER_TOKEN="secret-token" \
+  TAHR_ASSESSMENT_TYPE="full" \
+  TAHR_RESERVED_IP_ID="reserved_123" \
+  TAHR_TESTING_INSTRUCTION_ID="none" \
+  TAHR_CONTEXT="Focus on checkout." \
+  bash "$SCRIPT" >/tmp/tahr-action-testing-instruction.log
+
+  grep -qxF '{"assessmentType":"full","reservedIpId":"reserved_123","testingInstructionId":"none","context":"Focus on checkout."}' "$TMP_DIR/body.json"
+}
+
+run_invalid_testing_instruction_failure() {
+  local output_file="$TMP_DIR/github-output-invalid-testing-instruction"
+  : > "$output_file"
+  rm -f "$TMP_DIR/body.json"
+  if PATH="$TMP_DIR/bin:$PATH" \
+    MOCK_CAPTURE="$TMP_DIR" \
+    GITHUB_OUTPUT="$output_file" \
+    TAHR_API_URL="https://run.app.tahr.one" \
+    TAHR_APPLICATION_ID="app_123" \
+    TAHR_TRIGGER_TOKEN="secret-token" \
+    TAHR_ASSESSMENT_TYPE="full" \
+    TAHR_TESTING_INSTRUCTION_ID="not an id" \
+    bash "$SCRIPT" >/tmp/tahr-action-invalid-testing-instruction.log 2>&1; then
+    echo "expected failure for invalid testing instruction id" >&2
+    exit 1
+  fi
+  grep -q 'TAHR_TESTING_INSTRUCTION_ID contains unsupported characters' /tmp/tahr-action-invalid-testing-instruction.log
+  test ! -e "$TMP_DIR/body.json"
+}
+
 run_failure() {
   local output_file="$TMP_DIR/github-output-failure"
   : > "$output_file"
@@ -151,6 +234,10 @@ run_network_failure() {
 
 run_success
 run_reserved_ip_success
+run_context_success
+run_blank_context_omitted
+run_testing_instruction_success
+run_invalid_testing_instruction_failure
 run_failure
 run_message_failure
 run_network_failure
