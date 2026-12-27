@@ -49,6 +49,9 @@ validate_simple_value TAHR_ASSESSMENT_TYPE "$TAHR_ASSESSMENT_TYPE"
 if [[ -n "${TAHR_RESERVED_IP_ID:-}" ]]; then
   validate_simple_value TAHR_RESERVED_IP_ID "$TAHR_RESERVED_IP_ID"
 fi
+if [[ -n "${TAHR_TESTING_INSTRUCTION_ID:-}" ]]; then
+  validate_simple_value TAHR_TESTING_INSTRUCTION_ID "$TAHR_TESTING_INSTRUCTION_ID"
+fi
 
 if ! command -v node >/dev/null 2>&1; then
   fail "node is required to parse Tahr API responses"
@@ -65,10 +68,15 @@ fi
 base_url="${TAHR_API_URL%/}"
 endpoint="$base_url/integrations/applications/$TAHR_APPLICATION_ID/start"
 
-body="{\"assessmentType\":\"$TAHR_ASSESSMENT_TYPE\"}"
-if [[ -n "${TAHR_RESERVED_IP_ID:-}" ]]; then
-  body="{\"assessmentType\":\"$TAHR_ASSESSMENT_TYPE\",\"reservedIpId\":\"$TAHR_RESERVED_IP_ID\"}"
-fi
+# Build the body with JSON.stringify so free-text context is escaped safely.
+body="$(node -e '
+const body = { assessmentType: process.env.TAHR_ASSESSMENT_TYPE };
+if (process.env.TAHR_RESERVED_IP_ID) body.reservedIpId = process.env.TAHR_RESERVED_IP_ID;
+if (process.env.TAHR_TESTING_INSTRUCTION_ID) body.testingInstructionId = process.env.TAHR_TESTING_INSTRUCTION_ID;
+const context = (process.env.TAHR_CONTEXT || "").trim();
+if (context) body.context = context;
+process.stdout.write(JSON.stringify(body));
+')"
 
 response_file="$(mktemp)"
 curl_error_file="$(mktemp)"
